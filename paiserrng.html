@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Paiser RNG - Saving Update</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@500;700&display=swap');
+
+        :root {
+            --primary: #00ffff;
+            --secondary: #ff00ff;
+            --bg-dark: #050505;
+            --glass: rgba(20, 20, 20, 0.8);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text-main: #ffffff;
+            --text-dim: #aaa;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            font-family: 'Rajdhani', sans-serif;
+            color: var(--text-main);
+            user-select: none;
+            touch-action: none;
+        }
+
+        /* 3D Canvas */
+        #canvas-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%; z-index: 1;
+            background: radial-gradient(circle at center, #111 0%, #000 100%);
+        }
+
+        /* Explore HUD */
+        #explore-hud {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none;
+        }
+
+        .biome-indicator {
+            position: absolute; top: 20px; right: 20px; font-family: 'Orbitron';
+            font-size: 1.2rem; color: white; text-align: right; text-shadow: 0 0 10px black;
+        }
+        .coords { font-size: 0.8rem; color: #aaa; }
+
+        .crosshair {
+            position: absolute; top: 50%; left: 50%; width: 8px; height: 8px;
+            background: white; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 5px white;
+        }
+
+        .warning-text {
+            position: absolute; top: 15%; width: 100%; text-align: center;
+            color: #ff0000; font-family: 'Orbitron'; font-size: 2rem; font-weight: bold;
+            text-shadow: 0 0 20px red; animation: panic 0.2s infinite alternate; display: none;
+        }
+
+        /* Cat Dimension Specifics */
+        .cat-warning {
+            color: #ff69b4 !important; /* Pink */
+            text-shadow: 0 0 20px #ff69b4 !important;
+            display: none;
+        }
+
+        /* Jumpscare Flash */
+        #jumpscare-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; z-index: 1000; display: none; pointer-events: none;
+        }
+
+        /* Controls */
+        #joystick-zone {
+            position: absolute; bottom: 50px; left: 50px; width: 120px; height: 120px;
+            background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%; pointer-events: auto; display: none;
+        }
+        #joystick-knob {
+            position: absolute; top: 50%; left: 50%; width: 50px; height: 50px;
+            background: rgba(0, 255, 255, 0.8); border-radius: 50%;
+            transform: translate(-50%, -50%); box-shadow: 0 0 10px cyan;
+        }
+        #touch-look-zone {
+            position: absolute; top: 0; right: 0; width: 50%; height: 100%;
+            pointer-events: auto; display: none;
+        }
+        #exit-explore-btn {
+            position: absolute; top: 20px; left: 20px;
+            background: rgba(255, 0, 0, 0.6); color: white; border: 1px solid red;
+            padding: 10px; pointer-events: auto; font-family: 'Orbitron'; display: none; z-index: 30;
+        }
+
+        @keyframes panic { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.1); opacity: 1; } }
+
+        /* UI Layer */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between; padding: 20px; box-sizing: border-box; transition: opacity 0.5s;
+        }
+
+        /* Header */
+        .header { pointer-events: auto; display: flex; justify-content: space-between; align-items: flex-start; }
+        .title-block h1 { margin: 0; font-family: 'Orbitron'; font-size: 1.5rem; letter-spacing: 2px; background: linear-gradient(90deg, #fff, var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .currency-display { background: var(--glass); border: 1px solid var(--glass-border); padding: 8px 15px; border-radius: 20px; backdrop-filter: blur(5px); font-size: 1rem; font-weight: bold; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+
+        /* Center */
+        .center-display { text-align: center; pointer-events: none; position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); width: 100%; }
+        #roll-result-text { font-size: 1rem; color: var(--text-dim); letter-spacing: 1px; margin-bottom: 5px; text-transform: uppercase; }
+        #aura-name { font-family: 'Orbitron'; font-size: 2.5rem; font-weight: 900; text-transform: uppercase; text-shadow: 0 0 20px currentColor; line-height: 1.1; }
+        #aura-rarity { font-size: 1.2rem; margin-top: 5px; padding: 4px 15px; display: inline-block; border-radius: 5px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1); }
+
+        /* Controls */
+        .controls-container { pointer-events: all; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 10px; }
+        .menu-buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+        .stats-display { font-size: 0.8rem; color: var(--text-dim); background: rgba(0,0,0,0.6); padding: 5px 15px; border-radius: 15px; border: 1px solid #333; display: flex; gap: 15px; }
+
+        button { background: rgba(20, 20, 20, 0.8); border: 1px solid rgba(255,255,255,0.2); color: white; font-family: 'Orbitron'; font-size: 0.8rem; padding: 10px 15px; cursor: pointer; text-transform: uppercase; transition: all 0.2s; backdrop-filter: blur(4px); border-radius: 5px; position: relative; overflow: hidden; }
+        button:hover { background: white; color: black; box-shadow: 0 0 15px rgba(255,255,255,0.4); transform: translateY(-2px); }
+        button:disabled { background: #222; color: #555; border-color: #333; cursor: not-allowed; }
+
+        .roll-btn-main { font-size: 1.2rem; padding: 15px 50px; border: 2px solid var(--primary); background: rgba(0, 20, 20, 0.8); clip-path: polygon(10% 0, 100% 0, 100% 75%, 90% 100%, 0 100%, 0 25%); }
+        .roll-btn-main:hover { background: var(--primary); box-shadow: 0 0 40px var(--primary); color: black; }
+        .explore-btn { border-color: #ff00ff; color: #ffccff; }
+        .explore-btn:hover { background: #ff00ff; box-shadow: 0 0 20px #ff00ff; color: black; }
+        .craft-btn { border-color: gold; color: gold; }
+        .craft-btn:hover { background: gold; color: black; box-shadow: 0 0 20px gold; }
+
+        /* Modals */
+        .modal { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.95); z-index: 50; pointer-events: all; backdrop-filter: blur(15px); }
+        .close-corner { position: absolute; top: 20px; right: 20px; background: none; border: none; font-size: 3rem; color: #555; cursor: pointer; padding: 0; z-index: 100; }
+        .close-corner:hover { color: white; transform: none; }
+
+        /* Inventory & Crafting & Shop Styles */
+        .inv-layout { display: flex; width: 100%; height: 100%; }
+        .inv-sidebar { width: 350px; background: rgba(10, 10, 10, 0.95); border-right: 1px solid #333; display: flex; flex-direction: column; padding: 20px; }
+        .inv-header { font-size: 1.5rem; font-family: 'Orbitron'; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; }
+        .inv-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 5px; }
+        .inv-item { background: rgba(255, 255, 255, 0.03); padding: 10px; cursor: pointer; border: 1px solid transparent; border-radius: 4px; transition: 0.2s; display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; }
+        .inv-item:hover { background: rgba(255,255,255,0.08); }
+        .inv-item.active { background: rgba(255,255,255,0.15); border-color: white; }
+        .inv-preview { flex: 1; position: relative; background: radial-gradient(circle at center, #222 0%, #000 100%); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 50px; }
+        .preview-name { font-size: 2.5rem; font-weight: 900; text-transform: uppercase; text-shadow: 0 0 20px black; }
+        
+        .craft-container { width: 100%; height: 100%; padding: 50px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+        .recipe-card { background: rgba(30,30,30,0.8); border: 1px solid #444; padding: 20px; width: 600px; border-radius: 10px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
+        .recipe-info h3 { margin: 0; font-family: 'Orbitron'; color: gold; }
+        
+        .shop-container { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 50px; box-sizing: border-box; }
+        .shop-grid { display: flex; gap: 30px; margin-top: 40px; flex-wrap: wrap; justify-content: center; }
+        .shop-card { background: rgba(30,30,30,0.8); border: 1px solid #444; padding: 20px; width: 220px; text-align: center; border-radius: 10px; transition: 0.3s; }
+        .shop-icon { font-size: 2rem; margin-bottom: 15px; }
+        .shop-cost { color: var(--primary); font-weight: bold; margin-bottom: 15px; font-size: 1rem; }
+
+        .preview-controls { margin-top: 15px; display: flex; gap: 10px; }
+        .req-met { color: #4caf50; } .req-missing { color: #f44336; }
+
+        #cutscene-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 100; display: none; opacity: 0; pointer-events: none; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #111; } ::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+        .common { color: #b0b0b0; } .uncommon { color: #4caf50; } .rare { color: #2196f3; } .epic { color: #9c27b0; } .legendary { color: #ff9800; } .mythic { color: #f44336; text-shadow: 0 0 10px #f44336; } .divine { color: #00ffff; text-shadow: 0 0 15px #00ffff; } .paiser { color: #ff00ff; text-shadow: 0 0 25px #ff00ff; animation: pulse 1s infinite alternate; }
+        @keyframes pulse { from { opacity: 0.8; } to { opacity: 1; text-shadow: 0 0 40px #ff00ff; } }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="cutscene-layer"></div>
+    <div id="jumpscare-overlay"></div>
+
+    <!-- EXPLORE HUD -->
+    <div id="explore-hud">
+        <div class="biome-indicator">
+            <div id="biome-name">The Void</div>
+            <div class="coords" id="coords-text">X: 0 | Z: 0</div>
+        </div>
+        <div class="crosshair"></div>
+        <div class="warning-text" id="obunga-warning">RUN! OBUNGA IS NEAR</div>
+        <div class="warning-text cat-warning" id="cat-warning" style="top: 25%;">⚠ CAT DIMENSION ⚠</div>
+        <button id="exit-explore-btn" onclick="stopExploring()">EXIT VOID</button>
+        
+        <!-- Mobile Controls -->
+        <div id="joystick-zone">
+            <div id="joystick-knob"></div>
+        </div>
+        <div id="touch-look-zone"></div>
+    </div>
+
+    <!-- MAIN HUD -->
+    <div id="ui-layer">
+        <div class="header">
+            <div class="title-block">
+                <h1>PAISER RNG</h1>
+                <div style="letter-spacing: 2px; color: #aaa; font-size: 0.8rem;">CAT DIMENSION UPDATE</div>
+            </div>
+            <div class="currency-display">
+                <span style="font-size:1.2rem">💎</span> <span id="paiser-points">0</span>
+            </div>
+        </div>
+
+        <div class="center-display">
+            <div id="roll-result-text">Click to roll</div>
+            <div id="aura-name">NONE</div>
+            <div id="aura-rarity">Ready</div>
+        </div>
+
+        <div class="controls-container">
+            <div class="stats-display">
+                <span>🍀 Luck: x<span id="luck-multiplier">1.0</span></span>
+                <span>⏱️ Speed: <span id="speed-display">Normal</span></span>
+                <span id="auto-status-container" style="display:none;">🤖 Auto: <span id="auto-status">ON</span></span>
+            </div>
+            
+            <button id="roll-btn" class="roll-btn-main" onclick="rollAura()">ROLL AURA</button>
+            
+            <div class="menu-buttons">
+                <button onclick="toggleInventory()">Inv</button>
+                <button class="craft-btn" onclick="toggleCrafting()">Gear Station</button>
+                <button class="explore-btn" onclick="startExploring()">EXPLORE</button>
+                <button onclick="toggleShop()">Shop</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALS (Inventory, Crafting, Shop) -->
+    <div id="inventory-modal" class="modal">
+        <div class="inv-layout">
+            <div class="inv-sidebar">
+                <div class="inv-header"><span>STORAGE</span><span style="font-size:1rem; color:#888" id="inv-count">0/0</span></div>
+                <div class="inv-list" id="inv-list"></div>
+            </div>
+            <div class="inv-preview">
+                <div id="preview-canvas-container" style="position:absolute; width:100%; height:100%; top:0; left:0;"></div>
+                <div class="preview-info" style="z-index: 5;">
+                    <div id="preview-name" class="preview-name">Select Aura</div>
+                    <div id="preview-rarity" style="font-size:1.5rem; margin-top:5px; color:#aaa;">-</div>
+                </div>
+                <div class="preview-controls" style="z-index: 5;">
+                    <button id="equip-btn" class="action-btn" onclick="equipPreview()" disabled>EQUIP</button>
+                    <button id="sell-btn" class="action-btn sell-btn" onclick="sellPreview()" disabled>SELL (+10)</button>
+                </div>
+                <button class="close-corner" onclick="toggleInventory()">×</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="crafting-modal" class="modal">
+        <button class="close-corner" onclick="toggleCrafting()">×</button>
+        <div class="craft-container">
+            <h1 style="color: gold; text-shadow: 0 0 20px gold; font-family:'Orbitron';">GEAR STATION</h1>
+            <p style="color:#aaa; margin-bottom: 30px;">Sacrifice Auras to craft permanent upgrades</p>
+            <div id="recipe-list" style="width: 100%; display: flex; flex-direction: column; align-items: center;"></div>
+        </div>
+    </div>
+
+    <div id="shop-modal" class="modal">
+        <button class="close-corner" onclick="toggleShop()">×</button>
+        <div class="shop-container">
+            <h1 style="font-size:2rem; margin:0; text-shadow:0 0 20px cyan; color:cyan;">UPGRADES</h1>
+            <div class="shop-grid">
+                <div class="shop-card">
+                    <div class="shop-icon">🍀</div>
+                    <div class="shop-title">Luck Boost</div>
+                    <div class="shop-desc">+50% Luck.</div>
+                    <div class="shop-cost" id="cost-luck">100 Pts</div>
+                    <button onclick="buyUpgrade('luck')">BUY</button>
+                </div>
+                <div class="shop-card">
+                    <div class="shop-icon">⚡</div>
+                    <div class="shop-title">Roll Speed</div>
+                    <div class="shop-desc">Faster rolls.</div>
+                    <div class="shop-cost" id="cost-speed">250 Pts</div>
+                    <button onclick="buyUpgrade('speed')">BUY</button>
+                </div>
+                <div class="shop-card">
+                    <div class="shop-icon">🤖</div>
+                    <div class="shop-title">Auto-Clicker</div>
+                    <div class="shop-desc">Auto roll.</div>
+                    <div class="shop-cost" id="cost-auto">1000 Pts</div>
+                    <button id="btn-auto" onclick="buyUpgrade('auto')">BUY</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        const isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+        // --- GAME DATA ---
+        const RARITIES = [
+            { name: "Common", chance: 1, color: 0xb0b0b0, className: "common", value: 1 },
+            { name: "Uncommon", chance: 4, color: 0x4caf50, className: "uncommon", value: 5 },
+            { name: "Rare", chance: 16, color: 0x2196f3, className: "rare", value: 20 },
+            { name: "Epic", chance: 64, color: 0x9c27b0, className: "epic", value: 100 },
+            { name: "Legendary", chance: 256, color: 0xff9800, className: "legendary", value: 500 },
+            { name: "Mythic", chance: 1024, color: 0xf44336, className: "mythic", value: 2500 },
+            { name: "Divine", chance: 8192, color: 0x00ffff, className: "divine", value: 10000 },
+            { name: "PAISER", chance: 100000, color: 0xff00ff, className: "paiser", value: 50000 }
+        ];
+
+        const PREFIXES = ["Dark", "Light", "Fire", "Ice", "Void", "Solar", "Lunar", "Toxic", "Wind", "Blood", "Neon", "Cyber", "Ghost", "Star", "Time", "Space", "Glitch", "Holy", "Cursed", "Golden", "Abyssal", "Radiant"];
+        const SUFFIXES = ["Blade", "Spirit", "Aura", "God", "Slayer", "Walker", "King", "Matter", "Dust", "Storm", "Mist", "Pulse", "Shard", "Essence", "Wraith", "Phantom", "Guardian", "Warden", "Emperor", "Reaper"];
+        
+        let allAuras = [];
+        let inventory = {}; 
+        let paiserPoints = 0;
+        let luckMultiplier = 1.0;
+        let rollCooldown = 1000;
+        let autoRollUnlocked = false;
+        let autoRollActive = false;
+        let moveSpeed = 0.8;
+        
+        let luckCost = 100;
+        let speedCost = 250;
+        let autoCost = 1000;
+
+        // GEAR
+        const GEAR_RECIPES = [
+            { id: 'void_boots', name: 'Void Boots', desc: 'Move 50% faster in the Void', effect: () => { moveSpeed = 1.2; }, cost: { 'Wind Spirit': 3 }, owned: false },
+            { id: 'lucky_charm', name: 'Golden Charm', desc: '+0.5 Luck Multiplier', effect: () => { luckMultiplier += 0.5; document.getElementById('luck-multiplier').innerText = luckMultiplier.toFixed(1); }, cost: { 'Golden King': 2 }, owned: false },
+            { id: 'solar_battery', name: 'Solar Battery', desc: 'Auto-Roll Speed increased', effect: () => { rollCooldown = Math.max(100, rollCooldown - 100); }, cost: { 'Solar Pulse': 3 }, owned: false }
+        ];
+
+        // DEBUG
+        let nextForceRarity = null;
+        window.forceRoll = function(rarityName) { nextForceRarity = rarityName; console.log(`Next: ${rarityName}`); };
+
+        function generateAuras() {
+            let id = 0;
+            allAuras.push({ id: id++, name: "THE PAISER", rarity: "PAISER", val: 1000000, color: 0xff00ff });
+            allAuras.push({ id: id++, name: "Singularity", rarity: "PAISER", val: 500000, color: 0x000000 });
+            allAuras.push({ id: id++, name: "Cosmic Ruler", rarity: "Divine", val: 100000, color: 0x00ffff });
+
+            // Ensure Recipe Ingredients exist
+            const forceAdd = ["Wind Spirit", "Golden King", "Solar Pulse"];
+            const rMap = { "Wind Spirit": "Rare", "Golden King": "Legendary", "Solar Pulse": "Epic" };
+            forceAdd.forEach(n => { const rObj = RARITIES.find(r => r.name === rMap[n]); allAuras.push({ id: id++, name: n, rarity: rMap[n], val: rObj.chance, color: rObj.color }); });
+
+            for(let i=0; i<120; i++) {
+                const prefix = PREFIXES[Math.floor(Math.random() * PREFIXES.length)];
+                const suffix = SUFFIXES[Math.floor(Math.random() * SUFFIXES.length)];
+                const fullName = `${prefix} ${suffix}`;
+                if(allAuras.find(a => a.name === fullName)) continue;
+                let rarityObj = RARITIES[0];
+                const rand = Math.random();
+                if(rand > 0.99) rarityObj = RARITIES[6]; else if(rand > 0.95) rarityObj = RARITIES[4]; else if(rand > 0.85) rarityObj = RARITIES[3]; else if(rand > 0.70) rarityObj = RARITIES[2]; else if(rand > 0.40) rarityObj = RARITIES[1]; 
+                let color = new THREE.Color(rarityObj.color); color.offsetHSL(Math.random()*0.1 - 0.05, 0, 0);
+                allAuras.push({ id: id++, name: fullName, rarity: rarityObj.name, val: rarityObj.chance, color: color.getHex() });
+            }
+            allAuras.sort((a, b) => a.val - b.val);
+        }
+        generateAuras();
+
+        // --- THREE.JS ENGINE ---
+        const scene = new THREE.Scene();
+        const defaultFog = new THREE.FogExp2(0x050505, 0.005); 
+        scene.fog = defaultFog;
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 3000);
+        camera.position.z = 6; camera.position.y = 1;
+
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0x404040, 2); scene.add(ambientLight);
+        const pointLight = new THREE.PointLight(0xffffff, 1, 100); pointLight.position.set(2, 5, 5); scene.add(pointLight);
+
+        // Player / Core
+        const playerGroup = new THREE.Group(); scene.add(playerGroup);
+        const coreGeo = new THREE.BoxGeometry(1, 1, 1); const coreMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 });
+        const core = new THREE.Mesh(coreGeo, coreMat); playerGroup.add(core);
+        const auraGroup = new THREE.Group(); playerGroup.add(auraGroup);
+
+        const idleRingGeo = new THREE.TorusGeometry(1.6, 0.02, 16, 100);
+        const idleRingMat = new THREE.MeshBasicMaterial({ color: 0x333333, wireframe: true, transparent: true, opacity: 0.3 });
+        const idleRing1 = new THREE.Mesh(idleRingGeo, idleRingMat); const idleRing2 = new THREE.Mesh(idleRingGeo, idleRingMat);
+        idleRing1.rotation.x = Math.PI / 2; idleRing2.rotation.y = Math.PI / 2;
+        playerGroup.add(idleRing1); playerGroup.add(idleRing2);
+
+        // --- PREVIEW SCENE VARIABLES ---
+        let previewScene, previewCamera, previewRenderer, previewPlayerGroup, previewAuraGroup;
+
+        // --- VOID (WHITE/GREY WIREFRAME) ---
+        const voidGroup = new THREE.Group(); scene.add(voidGroup);
+        const voidObjects = []; const debrisCount = 200; const worldSize = 300; 
+        const voidMat = new THREE.MeshBasicMaterial({ color: 0x888888, wireframe: true, transparent: true, opacity: 0.4 });
+        
+        const debrisGeometries = [ new THREE.IcosahedronGeometry(2, 0), new THREE.BoxGeometry(2, 2, 2), new THREE.TetrahedronGeometry(3, 0), new THREE.TorusGeometry(2, 0.2, 8, 20) ];
+
+        function initVoidDebris() {
+            // Initial generation
+            for(let i=0; i<debrisCount; i++) {
+                const geo = debrisGeometries[Math.floor(Math.random() * debrisGeometries.length)];
+                const mesh = new THREE.Mesh(geo, voidMat);
+                voidGroup.add(mesh); voidObjects.push(mesh);
+            }
+            resetVoidDebris();
+        }
+
+        function resetVoidDebris() {
+            // Helper to put debris back in random sphere around 0,0,0
+            voidObjects.forEach(obj => {
+                let x = (Math.random() - 0.5) * worldSize; 
+                let y = (Math.random() - 0.5) * worldSize; 
+                let z = (Math.random() - 0.5) * worldSize;
+                // keep center clear
+                if(Math.abs(x) < 20 && Math.abs(y) < 20 && Math.abs(z) < 20) x += 30;
+                obj.position.set(x, y, z);
+                obj.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
+                obj.scale.setScalar(Math.random() * 3 + 1);
+            });
+            voidGroup.rotation.set(0,0,0);
+        }
+        initVoidDebris();
+
+        // --- NEXTBOTS ---
+        const textureLoader = new THREE.TextureLoader();
+
+        // 1. Obunga
+        const obungaTex = textureLoader.load("https://www.bing.com/th/id/OIP.oZfQYs7lkSQXLWOt_bZNkgHaJT?w=167&h=211&c=8&rs=1&qlt=90&o=6&pid=3.1&rm=2");
+        const obunga = new THREE.Sprite(new THREE.SpriteMaterial({ map: obungaTex }));
+        obunga.scale.set(8, 10, 1); obunga.visible = false; scene.add(obunga);
+
+        // 2. The Sneaky Cat
+        const sneakyTex = textureLoader.load("https://www.bing.com/th/id/OIP.qNfoguQF-UXY1F1MdXDXrAHaHY?w=164&h=211&c=8&rs=1&qlt=90&o=6&pid=3.1&rm=2");
+        const sneakyCat = new THREE.Sprite(new THREE.SpriteMaterial({ map: sneakyTex }));
+        sneakyCat.scale.set(3, 3, 1); sneakyCat.visible = false; scene.add(sneakyCat);
+
+        // 3. Cat Dimension Mob
+        const catUrls = [
+            "https://www.bing.com/th/id/OIP.-DwH0PO5tbZ1l4hA-4U6lAHaFj?w=221&h=211&c=8&rs=1&qlt=90&o=6&pid=3.1&rm=2",
+            "https://www.bing.com/th/id/OIP.UXeEREe38xyOJwkC8hfYtwHaHa?w=196&h=211&c=8&rs=1&qlt=90&o=6&pid=3.1&rm=2",
+            "https://i.pinimg.com/originals/b6/a6/d5/b6a6d50de7eb36065b98ebd254d46cd5.jpg"
+        ];
+        const catTextures = catUrls.map(url => textureLoader.load(url));
+        const catDimensionGroup = new THREE.Group();
+        catDimensionGroup.visible = false;
+        scene.add(catDimensionGroup);
+        const dimensionCats = []; 
+
+        function spawnCatDimensionMobs() {
+            while(catDimensionGroup.children.length > 0) catDimensionGroup.remove(catDimensionGroup.children[0]);
+            dimensionCats.length = 0;
+
+            for(let i=0; i<10; i++) {
+                const tex = catTextures[Math.floor(Math.random() * catTextures.length)];
+                const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+                sprite.scale.set(5, 5, 1);
+                
+                // Spawn around player
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 20 + Math.random() * 30;
+                sprite.position.set(
+                    camera.position.x + Math.cos(angle) * radius,
+                    camera.position.y,
+                    camera.position.z + Math.sin(angle) * radius
+                );
+
+                catDimensionGroup.add(sprite);
+                dimensionCats.push({
+                    sprite: sprite,
+                    speed: 0.15 + Math.random() * 0.1,
+                    type: Math.random() > 0.5 ? 'chase' : 'roam',
+                    roamTarget: new THREE.Vector3(
+                        sprite.position.x + (Math.random()-0.5)*50,
+                        0,
+                        sprite.position.z + (Math.random()-0.5)*50
+                    )
+                });
+            }
+        }
+
+        // --- EXPLORE STATE ---
+        let isExploring = false;
+        let inCatDimension = false;
+        let sneakyTimer = 0;
+
+        const keys = { w: false, a: false, s: false, d: false };
+        const rotation = { x: 0, y: 0 };
+        let joystickVector = { x: 0, y: 0 };
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+        let joystickTouchId = null;
+
+        // Biomes
+        const BIOMES = [
+            { name: "The Grey", color: 0x888888, fog: 0x000000, condition: (x, z) => Math.abs(x) < 150 && Math.abs(z) < 150 },
+            { name: "Crimson Wastes", color: 0xff0000, fog: 0x330000, condition: (x, z) => x > 150 },
+            { name: "Neon Expanse", color: 0x00ffff, fog: 0x001133, condition: (x, z) => x < -150 },
+            { name: "Golden Fields", color: 0xffd700, fog: 0x332200, condition: (x, z) => z > 150 },
+            { name: "Abyssal Deep", color: 0x222222, fog: 0x050505, condition: (x, z) => z < -150 }
+        ];
+
+        function checkBiome() {
+            if(!isExploring || inCatDimension) return;
+            const x = camera.position.x; const z = camera.position.z;
+            let current = BIOMES[0];
+            for(let i=1; i<BIOMES.length; i++) { if(BIOMES[i].condition(x, z)) { current = BIOMES[i]; break; } }
+            
+            document.getElementById('biome-name').innerText = current.name;
+            document.getElementById('coords-text').innerText = `X: ${Math.floor(x)} | Z: ${Math.floor(z)}`;
+            voidMat.color.lerp(new THREE.Color(current.color), 0.05);
+            scene.fog.color.lerp(new THREE.Color(current.fog), 0.05);
+        }
+
+        function enterCatDimension() {
+            inCatDimension = true;
+            
+            // Hide Normal Void Stuff
+            voidGroup.visible = false;
+            obunga.visible = false;
+            sneakyCat.visible = false;
+            document.getElementById('obunga-warning').style.display = 'none';
+            document.getElementById('cat-warning').style.display = 'block';
+            document.getElementById('biome-name').innerText = "CAT DIMENSION";
+            document.getElementById('biome-name').style.color = "#ff69b4";
+
+            // Show Cat Stuff
+            scene.fog.color.setHex(0xff69b4); // Pink Fog
+            scene.fog.density = 0.015;
+            catDimensionGroup.visible = true;
+            spawnCatDimensionMobs();
+        }
+
+        function triggerJumpscare(source) {
+            const flash = document.getElementById('jumpscare-overlay');
+            flash.style.display = 'block';
+            setTimeout(() => flash.style.display = 'none', 200);
+            
+            // Logic Split based on source
+            if(source === 'obunga') {
+                // If Obunga catches you: Random Teleport in the Void
+                if(inCatDimension) {
+                    exitCatDimensionLogic();
+                }
+                // RANDOM TELEPORT
+                const rx = (Math.random() - 0.5) * 2000;
+                const rz = (Math.random() - 0.5) * 2000;
+                camera.position.set(rx, 1, rz);
+            } else if (source === 'cat') {
+                // If Cat Dimension Mob catches you: Kick out, NO Teleport
+                if(inCatDimension) {
+                    exitCatDimensionLogic();
+                    // Do not change camera.position x/z
+                    camera.position.y = 1; 
+                }
+            } else {
+                // Generic fallback (e.g. bug) -> Spawn
+                camera.position.set(0, 1, 6);
+            }
+
+            // Reset Enemies far away so you don't instantly die again
+            const angle = Math.random() * Math.PI * 2;
+            obunga.position.set(camera.position.x + Math.cos(angle) * 80, 0, camera.position.z + Math.sin(angle) * 80);
+            sneakyCat.visible = false;
+            sneakyTimer = Date.now() + 5000;
+        }
+
+        function exitCatDimensionLogic() {
+            inCatDimension = false;
+            catDimensionGroup.visible = false;
+            voidGroup.visible = true;
+            scene.fog.density = 0.005;
+            document.getElementById('cat-warning').style.display = 'none';
+            document.getElementById('biome-name').style.color = "white";
+        }
+
+        // --- ANIMATION LOOP ---
+        let time = 0; let isRolling = false; let isCutscenePlaying = false;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.01;
+
+            if(!isCutscenePlaying) {
+                if(isExploring) {
+                    
+                    // Movement Logic (Shared)
+                    const dir = new THREE.Vector3();
+                    const forward = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
+                    const right = new THREE.Vector3(1, 0, 0).applyEuler(camera.rotation);
+                    if(keys.w) dir.add(forward); if(keys.s) dir.sub(forward); if(keys.d) dir.add(right); if(keys.a) dir.sub(right);
+                    if(joystickVector.y !== 0) dir.add(forward.clone().multiplyScalar(-joystickVector.y));
+                    if(joystickVector.x !== 0) dir.add(right.clone().multiplyScalar(joystickVector.x));
+                    dir.normalize().multiplyScalar(moveSpeed);
+                    camera.position.add(dir);
+
+                    // LOGIC BRANCH: Cat Dimension vs Normal Void
+                    if(inCatDimension) {
+                        // Cat Dimension Logic
+                        dimensionCats.forEach(cat => {
+                            cat.sprite.lookAt(camera.position);
+                            const dist = camera.position.distanceTo(cat.sprite.position);
+                            
+                            if(dist < 1.5) {
+                                triggerJumpscare('cat'); // Caught by cat -> No Teleport, just kick out
+                            }
+
+                            if(cat.type === 'chase' || dist < 10) {
+                                // Chase player
+                                const chaseDir = new THREE.Vector3().subVectors(camera.position, cat.sprite.position).normalize();
+                                cat.sprite.position.add(chaseDir.multiplyScalar(cat.speed));
+                            } else {
+                                // Roam
+                                const roamDir = new THREE.Vector3().subVectors(cat.roamTarget, cat.sprite.position);
+                                if(roamDir.length() < 1) {
+                                    // New target
+                                    cat.roamTarget.set(
+                                        camera.position.x + (Math.random()-0.5)*60,
+                                        0,
+                                        camera.position.z + (Math.random()-0.5)*60
+                                    );
+                                }
+                                roamDir.normalize();
+                                cat.sprite.position.add(roamDir.multiplyScalar(cat.speed * 0.5));
+                            }
+                        });
+
+                    } else {
+                        // Normal Void Logic
+                        checkBiome();
+                        voidObjects.forEach(obj => {
+                            let dx = obj.position.x - camera.position.x; let dy = obj.position.y - camera.position.y; let dz = obj.position.z - camera.position.z;
+                            const halfSize = 150;
+                            if (dx < -halfSize) obj.position.x += 300; if (dx > halfSize) obj.position.x -= 300;
+                            if (dy < -halfSize) obj.position.y += 300; if (dy > halfSize) obj.position.y -= 300;
+                            if (dz < -halfSize) obj.position.z += 300; if (dz > halfSize) obj.position.z -= 300;
+                            obj.rotation.x += 0.005; obj.rotation.y += 0.005;
+                        });
+
+                        // 1. Obunga Logic (Buffed Speed)
+                        if(obunga && obunga.visible) {
+                            obunga.lookAt(camera.position);
+                            const dist = camera.position.distanceTo(obunga.position);
+                            if(dist < 2) triggerJumpscare('obunga'); // Caught by Obunga -> Random Teleport
+                            else {
+                                const chaseDir = new THREE.Vector3().subVectors(camera.position, obunga.position).normalize();
+                                obunga.position.add(chaseDir.multiplyScalar(0.35)); // Fast!
+                            }
+                            document.getElementById('obunga-warning').style.display = (dist < 25) ? 'block' : 'none';
+                        }
+
+                        // 2. Sneaky Cat Logic
+                        if(Date.now() > sneakyTimer) {
+                            sneakyTimer = Date.now() + 5000; // Check every 5s
+                            if(Math.random() < 0.2) { // 20% chance
+                                sneakyCat.visible = true;
+                                // Spawn behind player but at a distance
+                                const back = new THREE.Vector3(0,0,1).applyEuler(camera.rotation);
+                                sneakyCat.position.copy(camera.position).add(back.multiplyScalar(25)); 
+                            }
+                        }
+
+                        if(sneakyCat.visible) {
+                            sneakyCat.lookAt(camera.position);
+                            const sDist = camera.position.distanceTo(sneakyCat.position);
+                            if(sDist < 1.5) {
+                                enterCatDimension(); // CAUGHT!
+                            } else {
+                                // Creep up
+                                const sDir = new THREE.Vector3().subVectors(camera.position, sneakyCat.position).normalize();
+                                sneakyCat.position.add(sDir.multiplyScalar(0.25));
+                            }
+                            // Despawn if you run too far away
+                            if(sDist > 40) sneakyCat.visible = false;
+                        }
+                    }
+
+                } else {
+                    // MAIN MENU
+                    playerGroup.position.y = Math.sin(time) * 0.2;
+                    playerGroup.rotation.y = time * 0.2;
+                    if(auraGroup.children.length === 0) { idleRing1.rotation.x += 0.01; idleRing2.rotation.y += 0.01; }
+                    animateAuraChildren(auraGroup, time);
+                    voidGroup.rotation.y += 0.001;
+                    voidObjects.forEach(obj => { obj.rotation.x += 0.002; obj.rotation.z += 0.002; });
+                    voidMat.color.setHex(0x888888); // Reset to grey
+                }
+            }
+
+            if(document.getElementById('inventory-modal').style.display === 'block' && previewRenderer) {
+                if(previewPlayerGroup) {
+                    previewPlayerGroup.rotation.y = time * 0.5;
+                    previewPlayerGroup.position.y = Math.sin(time * 1.5) * 0.1;
+                    animateAuraChildren(previewAuraGroup, time);
+                    previewRenderer.render(previewScene, previewCamera);
+                }
+            }
+
+            renderer.render(scene, camera);
+            if(autoRollUnlocked && autoRollActive && !isRolling && !isCutscenePlaying && !isExploring) rollAura();
+        }
+
+        function animateAuraChildren(group, t) {
+            group.children.forEach(child => {
+                if(child.type === "Mesh" || child.type === "Group") { child.rotation.x += 0.01; child.rotation.y += 0.015; }
+                if(child.type === "Points") child.rotation.y = -t * 0.1;
+            });
+        }
+        animate();
+
+        // --- EXPLORE CONTROLS ---
+        function startExploring() {
+            isExploring = true;
+            document.getElementById('explore-hud').style.display = 'block';
+            document.getElementById('ui-layer').style.opacity = '0';
+            if(isMobile) { document.getElementById('joystick-zone').style.display = 'block'; document.getElementById('touch-look-zone').style.display = 'block'; }
+            document.getElementById('exit-explore-btn').style.display = 'block';
+            playerGroup.visible = false; voidGroup.rotation.set(0,0,0); scene.fog = new THREE.FogExp2(0x000000, 0.005);
+            
+            // Spawn Obunga
+            obunga.visible = true;
+            const angle = Math.random() * Math.PI * 2;
+            obunga.position.set(camera.position.x + Math.cos(angle) * 80, camera.position.y, camera.position.z + Math.sin(angle) * 80);
+            
+            if(!isMobile) document.body.requestPointerLock();
+        }
+
+        function stopExploring() {
+            isExploring = false; inCatDimension = false;
+            document.exitPointerLock();
+            document.getElementById('explore-hud').style.display = 'none';
+            document.getElementById('ui-layer').style.opacity = '1';
+            document.getElementById('obunga-warning').style.display = 'none';
+            document.getElementById('cat-warning').style.display = 'none';
+            document.getElementById('biome-name').style.color = "white";
+            if(isMobile) { document.getElementById('joystick-zone').style.display = 'none'; document.getElementById('touch-look-zone').style.display = 'none'; }
+            document.getElementById('exit-explore-btn').style.display = 'none';
+            playerGroup.visible = true; scene.fog = defaultFog;
+            obunga.visible = false; sneakyCat.visible = false; catDimensionGroup.visible = false; voidGroup.visible = true;
+            camera.position.set(0, 1, 6); camera.rotation.set(0, 0, 0); rotation.x = 0; rotation.y = 0;
+            
+            resetVoidDebris();
+            keys.w = false; keys.a = false; keys.s = false; keys.d = false;
+        }
+
+        // --- INPUTS ---
+        document.addEventListener('mousemove', (e) => {
+            if(!isExploring || isMobile || document.pointerLockElement !== document.body) return;
+            rotation.y -= e.movementX * 0.002; rotation.x -= e.movementY * 0.002;
+            rotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, rotation.x));
+            camera.rotation.order = "YXZ"; camera.rotation.x = rotation.x; camera.rotation.y = rotation.y;
+        });
+        document.addEventListener('keydown', (e) => {
+            if(e.key.toLowerCase() === 'w') keys.w = true; if(e.key.toLowerCase() === 'a') keys.a = true;
+            if(e.key.toLowerCase() === 's') keys.s = true; if(e.key.toLowerCase() === 'd') keys.d = true;
+            if(e.key === 'Escape' && isExploring) stopExploring();
+        });
+        document.addEventListener('keyup', (e) => {
+            if(e.key.toLowerCase() === 'w') keys.w = false; if(e.key.toLowerCase() === 'a') keys.a = false;
+            if(e.key.toLowerCase() === 's') keys.s = false; if(e.key.toLowerCase() === 'd') keys.d = false;
+        });
+        // Mobile Handlers
+        joystickZone.addEventListener('touchstart', (e) => { e.preventDefault(); joystickTouchId = e.changedTouches[0].identifier; handleJoystick(e.changedTouches[0].clientX, e.changedTouches[0].clientY); });
+        joystickZone.addEventListener('touchmove', (e) => { e.preventDefault(); for(let i=0; i<e.changedTouches.length; i++) if(e.changedTouches[i].identifier === joystickTouchId) handleJoystick(e.changedTouches[i].clientX, e.changedTouches[i].clientY); });
+        joystickZone.addEventListener('touchend', (e) => { e.preventDefault(); for(let i=0; i<e.changedTouches.length; i++) if(e.changedTouches[i].identifier === joystickTouchId) { joystickTouchId = null; joystickVector = { x: 0, y: 0 }; document.getElementById('joystick-knob').style.transform = `translate(-50%, -50%)`; } });
+        function handleJoystick(tx, ty) {
+            const rect = joystickZone.getBoundingClientRect(); const cx = rect.left + rect.width / 2; const cy = rect.top + rect.height / 2;
+            let dx = tx - cx; let dy = ty - cy; const d = Math.sqrt(dx*dx + dy*dy); const max = rect.width / 2;
+            if(d > max) { const r = max / d; dx *= r; dy *= r; }
+            document.getElementById('joystick-knob').style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            joystickVector.x = dx / max; joystickVector.y = dy / max;
+        }
+        let lastTX=0, lastTY=0; const tlz = document.getElementById('touch-look-zone');
+        tlz.addEventListener('touchstart', (e) => { lastTX=e.touches[0].clientX; lastTY=e.touches[0].clientY; });
+        tlz.addEventListener('touchmove', (e) => {
+            e.preventDefault(); const tx=e.touches[0].clientX; const ty=e.touches[0].clientY;
+            rotation.y -= (tx - lastTX) * 0.005; rotation.x -= (ty - lastTY) * 0.005;
+            rotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, rotation.x));
+            camera.rotation.order = "YXZ"; camera.rotation.x = rotation.x; camera.rotation.y = rotation.y;
+            lastTX=tx; lastTY=ty;
+        });
+
+        // --- GAME LOGIC ---
+        function rollAura() {
+            if(isCutscenePlaying || isRolling) return; isRolling = true;
+            document.getElementById('roll-btn').disabled = true; document.getElementById('roll-result-text').innerText = "Rolling...";
+            setTimeout(() => {
+                let chosen;
+                if(nextForceRarity) {
+                    const c = allAuras.filter(a => a.rarity.toLowerCase() === nextForceRarity.toLowerCase());
+                    if(c.length > 0) chosen = c[Math.floor(Math.random() * c.length)];
+                    nextForceRarity = null;
+                }
+                if(!chosen) {
+                    const maxLuck = 1000000; let luckScore = 1 * luckMultiplier;
+                    while (Math.random() < 0.55 && luckScore < maxLuck) { luckScore *= 2.2; }
+                    let c = allAuras.filter(a => a.val <= luckScore + 20);
+                    if(c.length === 0) c = [allAuras[0]];
+                    let idx = Math.floor(c.length * (1 - Math.pow(Math.random(), 3)));
+                    chosen = c[c.length - 1 - idx]; if (!chosen) chosen = allAuras[0];
+                }
+                handleRollResult(chosen); 
+                
+                // IMPORTANT: RESET STATE HERE
+                setTimeout(() => { 
+                    isRolling = false; 
+                    document.getElementById('roll-btn').disabled = false; 
+                }, 200);
+            }, rollCooldown);
+        }
+
+        function handleRollResult(aura) { 
+            if(aura.val >= 100000) {
+                playCutscene(aura); 
+                saveGame(); // Save on super rare
+            } else { 
+                applyAuraToMain(aura); 
+                saveToInventory(aura); 
+                document.getElementById('roll-result-text').innerText = `Rolled 1 in ${aura.val.toLocaleString()}`; 
+            } 
+        }
+        
+        function playCutscene(aura) {
+             isCutscenePlaying = true; const o = document.getElementById('cutscene-layer'); const u = document.getElementById('ui-layer');
+             u.style.opacity = '0'; o.style.display = 'block'; o.style.opacity = '1'; o.style.background = 'white'; playerGroup.rotation.set(0,0,0);
+             setTimeout(() => {
+                 o.style.transition = 'opacity 2s'; o.style.opacity = '0'; o.style.background = 'black';
+                 const star = new THREE.Mesh(new THREE.SphereGeometry(0.1,32,32), new THREE.MeshBasicMaterial({color:0xffffff})); scene.add(star);
+                 let f = 0; const i = setInterval(() => {
+                     f++; star.scale.setScalar(1 + f * 0.5); star.rotation.z += 0.1; camera.position.z = 6 - (f * 0.05);
+                     if(f > 60) star.material.color.setHex(aura.color);
+                     if(f > 100) { clearInterval(i); scene.remove(star); o.style.transition = 'opacity 0.1s'; o.style.background = 'white'; o.style.opacity = '1';
+                         setTimeout(() => { o.style.transition = 'opacity 1s'; o.style.opacity = '0'; setTimeout(() => { o.style.display = 'none'; }, 1000); camera.position.z = 6; u.style.opacity = '1'; isCutscenePlaying = false; isRolling = false; document.getElementById('roll-btn').disabled = false; applyAuraToMain(aura); saveToInventory(aura); document.getElementById('roll-result-text').innerText = `★ GOD ROLL: 1 in ${aura.val.toLocaleString()} ★`; }, 200);
+                     }
+                 }, 16);
+             }, 100);
+        }
+
+        function createAuraVisuals(aura, group) {
+            while(group.children.length > 0){ 
+                group.remove(group.children[0]); 
+            }
+
+            const color = new THREE.Color(aura.color);
+            
+            const geo = new THREE.IcosahedronGeometry(1.2, 0);
+            const mat = new THREE.MeshStandardMaterial({ 
+                color: color, 
+                emissive: color, 
+                emissiveIntensity: 0.5,
+                wireframe: true 
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            group.add(mesh);
+
+            if(aura.val > 200) {
+                const particleCount = aura.val > 5000 ? 200 : 50;
+                const pGeo = new THREE.BufferGeometry();
+                const pPos = [];
+                for(let i=0; i<particleCount; i++) {
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos(2 * Math.random() - 1);
+                    const r = 1.5 + Math.random();
+                    pPos.push(r * Math.sin(phi) * Math.cos(theta));
+                    pPos.push(r * Math.sin(phi) * Math.sin(theta));
+                    pPos.push(r * Math.cos(phi));
+                }
+                pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+                const pMat = new THREE.PointsMaterial({ color: color, size: 0.05 });
+                const points = new THREE.Points(pGeo, pMat);
+                group.add(points);
+            }
+        }
+
+        function applyAuraToMain(aura) { 
+            const n = document.getElementById('aura-name'); 
+            const r = document.getElementById('aura-rarity'); 
+            n.innerText = aura.name; 
+            n.style.color = '#' + new THREE.Color(aura.color).getHexString(); 
+            r.innerText = aura.rarity; 
+            r.className = RARITIES.find(x => x.name === aura.rarity)?.className || "common"; 
+            createAuraVisuals(aura, auraGroup); 
+        }
+
+        function saveToInventory(aura) { 
+            if(inventory[aura.name]) inventory[aura.name].count++; 
+            else inventory[aura.name] = { data: aura, count: 1 }; 
+            updateInventoryDOM(); 
+            updateCraftingDOM(); 
+        }
+
+        function updateInventoryDOM() { 
+            const l = document.getElementById('inv-list'); 
+            l.innerHTML = ""; 
+            const k = Object.keys(inventory).sort((a,b) => inventory[b].data.val - inventory[a].data.val); 
+            document.getElementById('inv-count').innerText = `${k.length}/100+`; 
+            if(k.length === 0) { l.innerHTML = `<div style="text-align:center; padding:20px; color:#555;">Start rolling!</div>`; return; } 
+            k.forEach(key => { 
+                const item = inventory[key]; 
+                const div = document.createElement('div'); 
+                div.className = 'inv-item'; 
+                div.onclick = () => { document.querySelectorAll('.inv-item').forEach(el => el.classList.remove('active')); div.classList.add('active'); updatePreviewWindow(item); }; 
+                const rData = RARITIES.find(r => r.name === item.data.rarity); 
+                const rClass = rData ? rData.className : "common";
+                const countBadge = item.count > 1 ? `<span class="item-count">x${item.count}</span>` : ''; 
+                div.innerHTML = `<div style="font-weight:bold; color: #${new THREE.Color(item.data.color).getHexString()}">${item.data.name} ${countBadge}</div><div class="${rClass}" style="font-size:0.8rem;">${item.data.rarity}</div>`; 
+                l.appendChild(div); 
+            }); 
+        }
+
+        function updateCraftingDOM() { 
+            const l = document.getElementById('recipe-list'); 
+            l.innerHTML = ''; 
+            GEAR_RECIPES.forEach(r => { 
+                const d = document.createElement('div'); 
+                d.className = 'recipe-card'; 
+                let h = ''; 
+                let can = true; 
+                for (const [n, c] of Object.entries(r.cost)) { 
+                    const o = inventory[n] ? inventory[n].count : 0; 
+                    const s = o >= c ? 'req-met' : 'req-missing'; 
+                    if(o < c) can = false; 
+                    h += `<span class="req-item ${s}">${n}: ${o}/${c}</span>`; 
+                } 
+                if(r.owned) h = '<span style="color:cyan">OWNED</span>'; 
+                d.innerHTML = `<div class="recipe-info"><h3>${r.name}</h3><div class="recipe-desc">${r.desc}</div><div class="recipe-reqs">${h}</div></div><button ${can && !r.owned ? '' : 'disabled'} onclick="craftGear('${r.id}')">${r.owned ? 'EQUIPPED' : 'CRAFT'}</button>`; 
+                l.appendChild(d); 
+            }); 
+        }
+        
+        function toggleCrafting() { const m = document.getElementById('crafting-modal'); const i = document.getElementById('inventory-modal'); const s = document.getElementById('shop-modal'); i.style.display = 'none'; s.style.display = 'none'; if(m.style.display === 'block') m.style.display = 'none'; else { m.style.display = 'block'; updateCraftingDOM(); } }
+        
+        window.craftGear = function(id) { 
+            const r = GEAR_RECIPES.find(x => x.id === id); 
+            if(!r || r.owned) return; 
+            
+            // Check costs safely
+            for (const [n, c] of Object.entries(r.cost)) {
+                 if(!inventory[n] || inventory[n].count < c) return;
+            }
+
+            // Deduct
+            for (const [n, c] of Object.entries(r.cost)) { 
+                inventory[n].count -= c; 
+                if(inventory[n].count <= 0) delete inventory[n]; 
+            } 
+            
+            r.owned = true; 
+            r.effect(); 
+            updateInventoryDOM(); 
+            updateCraftingDOM(); 
+            saveGame(); // Save on craft
+        }
+        
+        let currentPreviewItem = null;
+        function updatePreviewWindow(item) { 
+            currentPreviewItem = item; 
+            document.getElementById('preview-name').innerText = item.data.name; 
+            document.getElementById('preview-name').style.color = '#' + new THREE.Color(item.data.color).getHexString(); 
+            document.getElementById('preview-rarity').innerText = item.data.rarity; 
+            document.getElementById('equip-btn').disabled = false; 
+            const rData = RARITIES.find(r => r.name === item.data.rarity); 
+            const val = rData ? rData.value : 1; 
+            const btn = document.getElementById('sell-btn'); 
+            btn.disabled = false; 
+            btn.innerText = `SELL (+${val})`; 
+            
+            initPreviewScene(); 
+            if(previewAuraGroup) {
+                createAuraVisuals(item.data, previewAuraGroup); 
+            }
+        }
+
+        // --- PREVIEW SCENE LOGIC ---
+        function initPreviewScene() {
+            if(previewRenderer) return;
+            const container = document.getElementById('preview-canvas-container');
+            if(!container) return;
+
+            previewScene = new THREE.Scene();
+            previewCamera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
+            previewCamera.position.z = 4;
+
+            previewRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+            previewRenderer.setSize(container.clientWidth, container.clientHeight);
+            container.appendChild(previewRenderer.domElement);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 1);
+            previewScene.add(ambient);
+            const point = new THREE.PointLight(0xffffff, 1);
+            point.position.set(2, 2, 2);
+            previewScene.add(point);
+
+            previewPlayerGroup = new THREE.Group();
+            previewScene.add(previewPlayerGroup);
+
+            const core = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: 0x333333 }));
+            previewPlayerGroup.add(core);
+
+            previewAuraGroup = new THREE.Group();
+            previewPlayerGroup.add(previewAuraGroup);
+        }
+
+        function equipPreview() { if(currentPreviewItem) applyAuraToMain(currentPreviewItem.data); }
+        function sellPreview() { 
+            if(!currentPreviewItem) return; 
+            const rData = RARITIES.find(r => r.name === currentPreviewItem.data.rarity); 
+            const val = rData ? rData.value : 1; 
+            paiserPoints += val; 
+            document.getElementById('paiser-points').innerText = paiserPoints; 
+            currentPreviewItem.count--; 
+            if(currentPreviewItem.count <= 0) { 
+                delete inventory[currentPreviewItem.data.name]; 
+                currentPreviewItem = null; 
+                document.getElementById('preview-name').innerText = "Select Aura"; 
+                document.getElementById('preview-rarity').innerText = "-"; 
+                document.getElementById('equip-btn').disabled = true; 
+                document.getElementById('sell-btn').disabled = true; 
+                if(previewAuraGroup) while(previewAuraGroup.children.length>0) previewAuraGroup.remove(previewAuraGroup.children[0]); 
+            } 
+            updateInventoryDOM(); 
+            updateCraftingDOM(); 
+            if(currentPreviewItem) updatePreviewWindow(currentPreviewItem); 
+            saveGame(); // Save on sell
+        }
+        
+        function buyUpgrade(type) { 
+            if(type === 'luck' && paiserPoints >= luckCost) { 
+                paiserPoints -= luckCost; 
+                luckMultiplier += 0.5; 
+                luckCost = Math.floor(luckCost * 1.5); 
+                document.getElementById('cost-luck').innerText = luckCost + " Pts"; 
+                document.getElementById('luck-multiplier').innerText = luckMultiplier.toFixed(1); 
+            } else if(type === 'speed' && paiserPoints >= speedCost && rollCooldown > 200) { 
+                paiserPoints -= speedCost; 
+                rollCooldown = Math.max(200, rollCooldown - 200); 
+                speedCost = Math.floor(speedCost * 1.5); 
+                document.getElementById('cost-speed').innerText = speedCost + " Pts"; 
+                let s = "Fast"; if(rollCooldown < 500) s = "Sonic"; if(rollCooldown < 300) s = "Instant"; 
+                document.getElementById('speed-display').innerText = s; 
+            } else if(type === 'auto' && paiserPoints >= autoCost && !autoRollUnlocked) { 
+                paiserPoints -= autoCost; 
+                autoRollUnlocked = true; 
+                autoRollActive = true; 
+                document.getElementById('btn-auto').innerText = "OWNED"; 
+                document.getElementById('btn-auto').disabled = true; 
+                document.getElementById('auto-status-container').style.display = 'block'; 
+            } 
+            document.getElementById('paiser-points').innerText = paiserPoints; 
+            saveGame(); // Save on upgrade
+        }
+        
+        function toggleInventory() { 
+            const m = document.getElementById('inventory-modal'); const s = document.getElementById('shop-modal'); const c = document.getElementById('crafting-modal'); s.style.display='none'; c.style.display='none'; 
+            if(m.style.display === 'block') m.style.display = 'none'; 
+            else { 
+                m.style.display = 'block'; 
+                setTimeout(() => {
+                    initPreviewScene();
+                    if(previewRenderer) {
+                        const c = document.getElementById('preview-canvas-container');
+                        previewRenderer.setSize(c.clientWidth, c.clientHeight);
+                        previewCamera.aspect = c.clientWidth/c.clientHeight;
+                        previewCamera.updateProjectionMatrix();
+                    }
+                }, 50); 
+                updateInventoryDOM(); 
+            } 
+        }
+        function toggleShop() { const m = document.getElementById('inventory-modal'); const s = document.getElementById('shop-modal'); const c = document.getElementById('crafting-modal'); m.style.display='none'; c.style.display='none'; if(s.style.display === 'block') s.style.display = 'none'; else s.style.display = 'block'; }
+        
+        window.addEventListener('resize', () => { 
+            camera.aspect = window.innerWidth / window.innerHeight; 
+            camera.updateProjectionMatrix(); 
+            renderer.setSize(window.innerWidth, window.innerHeight); 
+            if(previewCamera && previewRenderer) { 
+                const c = document.getElementById('preview-canvas-container'); 
+                if(c) { 
+                    previewCamera.aspect = c.clientWidth/c.clientHeight; 
+                    previewCamera.updateProjectionMatrix(); 
+                    previewRenderer.setSize(c.clientWidth, c.clientHeight); 
+                } 
+            } 
+        });
+
+        // --- SAVE/LOAD SYSTEM ---
+        function saveGame() {
+            const gameData = {
+                paiserPoints,
+                luckMultiplier,
+                rollCooldown,
+                speedCost,
+                luckCost,
+                autoCost,
+                autoRollUnlocked,
+                ownedGear: GEAR_RECIPES.filter(r => r.owned).map(r => r.id),
+                inventory: inventory
+            };
+            localStorage.setItem('paiserRNG_save_v1', JSON.stringify(gameData));
+            console.log("Game Saved");
+        }
+
+        function loadGame() {
+            const saved = localStorage.getItem('paiserRNG_save_v1');
+            if (!saved) return;
+
+            try {
+                const data = JSON.parse(saved);
+                
+                if(typeof data.paiserPoints === 'number') paiserPoints = data.paiserPoints;
+                if(data.luckMultiplier) luckMultiplier = data.luckMultiplier;
+                if(data.rollCooldown) rollCooldown = data.rollCooldown;
+                if(data.speedCost) speedCost = data.speedCost;
+                if(data.luckCost) luckCost = data.luckCost;
+                if(data.autoCost) autoCost = data.autoCost;
+                if(data.autoRollUnlocked) {
+                    autoRollUnlocked = data.autoRollUnlocked;
+                    autoRollActive = true;
+                    document.getElementById('btn-auto').innerText = "OWNED";
+                    document.getElementById('btn-auto').disabled = true;
+                    document.getElementById('auto-status-container').style.display = 'block';
+                }
+
+                // Restore Gear
+                if(data.ownedGear && Array.isArray(data.ownedGear)) {
+                    data.ownedGear.forEach(id => {
+                        const recipe = GEAR_RECIPES.find(r => r.id === id);
+                        if(recipe) {
+                            recipe.owned = true;
+                            recipe.effect(); // Re-apply boost
+                        }
+                    });
+                }
+
+                // Restore Inventory
+                if(data.inventory) {
+                    inventory = data.inventory;
+                }
+
+                // Update DOM
+                document.getElementById('paiser-points').innerText = paiserPoints;
+                document.getElementById('luck-multiplier').innerText = luckMultiplier.toFixed(1);
+                document.getElementById('cost-luck').innerText = luckCost + " Pts";
+                document.getElementById('cost-speed').innerText = speedCost + " Pts";
+                
+                let s = "Normal";
+                if(rollCooldown < 1000) s = "Fast";
+                if(rollCooldown < 500) s = "Sonic";
+                if(rollCooldown < 300) s = "Instant";
+                document.getElementById('speed-display').innerText = s;
+
+            } catch(e) {
+                console.error("Save file corrupted", e);
+            }
+        }
+
+        // Initialize Load
+        loadGame();
+
+        // Auto Save Interval (Every 30s)
+        setInterval(saveGame, 30000);
+
+        // Save on Close
+        window.addEventListener("beforeunload", () => {
+             saveGame();
+        });
+
+    </script>
+</body>
+</html>
